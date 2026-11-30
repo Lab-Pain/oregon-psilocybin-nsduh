@@ -5,13 +5,14 @@ load(here::here("output", "nsduh_processed.RData"))
 load(here::here("output", "ops_processed.RData"))
 
 # ===========================================================
-# OPS AGE → NSDUH 5 groups
+# OPS AGE: five bands shared with NSDUH (age_band in 01_nsduh_setup.R)
+# 21-29, 30-34, 35-49, 50-64, 65+
 # ===========================================================
 ops_age_harmonized <- ops_age %>%
   filter(!is.na(pct)) %>%
   mutate(age_group = case_when(
-    column %in% c("Under21", "Age21_24")                       ~ "18-25",
-    column %in% c("Age25_29", "Age30_34")                      ~ "26-34",
+    column %in% c("Age21_24", "Age25_29")                      ~ "21-29",
+    column == "Age30_34"                                       ~ "30-34",
     column %in% c("Age35_39", "Age40_44", "Age45_49")          ~ "35-49",
     column %in% c("Age50_54", "Age55_59", "Age60_64")          ~ "50-64",
     column %in% c("Age65_69", "Age70_74", "Age75_79",
@@ -31,7 +32,7 @@ ops_age_harmonized <- ops_age %>%
   select(source, variable, category, n, pct)
 
 # ===========================================================
-# OPS SEX → Male / Female
+# OPS SEX: Male / Female
 # ===========================================================
 ops_sex_harmonized <- ops_sex %>%
   filter(column %in% c("Female", "Male")) %>%
@@ -45,68 +46,14 @@ ops_sex_harmonized <- ops_sex %>%
   select(source, variable, category, n, pct)
 
 # ===========================================================
-# OPS PRIMARY RACIAL IDENTITY → 5 categories
+# RACE AND ETHNICITY: not harmonized
+# The OPS item is "check all that apply" (identity alone or in combination,
+# see ops_race and ops_race_sub in 02_ops_clean.R) and the NSDUH categories
+# are mutually exclusive, so no shared categories can be formed.
 # ===========================================================
-ops_race_harmonized <- ops_race_pi %>%
-  filter(!is.na(pct)) %>%
-  mutate(race_group = case_when(
-    column %in% c("PrimaryIdentityWesternEuropean",
-                   "PrimaryIdentityEasternEuropean",
-                   "PrimaryIdentitySlavic",
-                   "PrimaryIdentityOtherWhite")               ~ "White",
-    column == "PrimaryIdentityAfricanAmerican"                 ~ "Black",
-    column %in% c("PrimaryIdentityCentralAmerican",
-                   "PrimaryIdentityMexican",
-                   "PrimaryIdentitySouthAmerican",
-                   "PrimaryIdentityOtherHispanic")             ~ "Hispanic",
-    column %in% c("PrimaryIdentityAsianIndian",
-                   "PrimaryIdentityChinese",
-                   "PrimaryIdentityJapanese",
-                   "PrimaryIdentityKorean",
-                   "PrimaryIdentityCambodian",
-                   "PrimaryIdentityMyanmar",
-                   "PrimaryIdentityFilipinoA",
-                   "PrimaryIdentityHmong",
-                   "PrimaryIdentityLaotian",
-                   "PrimaryIdentitySouthAsian",
-                   "PrimaryIdentityVietnamese",
-                   "PrimaryIdentityOtherAsian")                ~ "Asian",
-    column %in% c("PrimaryIdentityAmericanIndian",
-                   "PrimaryIdentityAlaskaNative",
-                   "PrimaryIdentityCanadianInnuitMetisFirstNation",
-                   "PrimaryIdentityIndigenousMexicanCentralAmericanSouthAmerican",
-                   "PrimaryIdentityAfroCaribbean",
-                   "PrimaryIdentityEthiopian",
-                   "PrimaryIdentitySomali",
-                   "PrimaryIdentityOtherAfrican",
-                   "PrimaryIdentityOtherBlack",
-                   "PrimaryIdentityMiddleEastern",
-                   "PrimaryIdentityNorthAfrican",
-                   "PrimaryIdentityChamoruChamorro",
-                   "PrimaryIdentityMarshallese",
-                   "PrimaryIdentityCommunitiesOfTheMicronesianRegion",
-                   "PrimaryIdentityNativeHawaiian",
-                   "PrimaryIdentitySamoan",
-                   "PrimaryIdentityOtherPacificIslander",
-                   "PrimaryIdentityRacialIdentitiesOtherNotListed",
-                   "PrimaryIdentityMultipleIdentities",
-                   "PrimaryIdentityBiracial")                  ~ "Other",
-    TRUE ~ NA_character_
-  )) %>%
-  filter(!is.na(race_group)) %>%
-  group_by(race_group) %>%
-  summarise(n = sum(n), .groups = "drop") %>%
-  mutate(
-    denom = sum(n),
-    pct   = n / denom * 100,
-    variable = "race",
-    source   = "OPS"
-  ) %>%
-  rename(category = race_group) %>%
-  select(source, variable, category, n, pct)
 
 # ===========================================================
-# OPS INCOME → show full brackets for each source
+# OPS INCOME: show full brackets for each source
 # Thresholds differ: NSDUH 4 brackets, OPS 7 brackets
 # We show both the collapsed 3-tier AND full breakdowns
 # ===========================================================
@@ -167,7 +114,7 @@ nsduh_inc_full <- nsduh_demo %>%
 nsduh_harmonized <- nsduh_demo %>%
   mutate(
     variable = case_when(
-      variable == "age_cat" ~ "age",
+      variable == "age_band" ~ "age",
       variable == "sex"     ~ "sex",
       variable == "race_5"  ~ "race",
       variable == "income"  ~ "income",
@@ -206,11 +153,11 @@ nsduh_harmonized <- nsduh_demo %>%
 
 # ===========================================================
 # Combine into single comparison data frame
+# (race rows are NSDUH only)
 # ===========================================================
 ops_combined <- bind_rows(
   ops_age_harmonized,
   ops_sex_harmonized,
-  ops_race_harmonized,
   ops_inc_harmonized
 ) %>%
   mutate(se = NA_real_, weighted_N = NA_real_, se_N = NA_real_)
@@ -219,7 +166,7 @@ comparison <- bind_rows(nsduh_harmonized, ops_combined) %>%
   mutate(
     variable = factor(variable, levels = c("age", "sex", "race", "income")),
     category = factor(category, levels = c(
-      "18-25", "26-34", "35-49", "50-64", "65+",
+      "21-29", "30-34", "35-49", "50-64", "65+",
       "Male", "Female",
       "White", "Black", "Hispanic", "Asian", "Other",
       "<$50K", "$50-74K", "≥$75K",
@@ -243,6 +190,6 @@ comparison %>%
 # --- Save ---
 save(comparison, income_full,
      ops_age_harmonized, ops_sex_harmonized,
-     ops_race_harmonized, ops_inc_harmonized, ops_inc_full,
+     ops_inc_harmonized, ops_inc_full,
      file = here::here("output", "harmonized.RData"))
 cat("\nSaved to output/harmonized.RData\n")

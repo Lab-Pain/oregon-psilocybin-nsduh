@@ -1,5 +1,9 @@
 # 07_statistical_tests.R — Chi-square goodness-of-fit tests
 # Compares OPS observed counts against NSDUH survey-weighted proportions
+# (adults aged 21 or older) for sex and age.
+# No test for race and ethnicity: the OPS item is "check all that apply"
+# (identity alone or in combination), the NSDUH categories are mutually
+# exclusive, and small OPS cells are hidden.
 source(here::here("R", "00_packages.R"))
 
 load(here::here("output", "harmonized.RData"))
@@ -46,9 +50,6 @@ run_gof <- function(label, ops_counts, nsduh_props, categories) {
   invisible(list(test = test, details = res_df))
 }
 
-# ==================================================================
-# 1. SEX
-# ==================================================================
 # ------------------------------------------------------------------
 # Helper: extract matched data for one variable
 # ------------------------------------------------------------------
@@ -74,16 +75,10 @@ d <- extract_var("sex")
 sex_result <- run_gof("SEX", d$ops_counts, d$nsduh_props, d$categories)
 
 # ==================================================================
-# 2. AGE
+# 2. AGE (five shared bands)
 # ==================================================================
 d <- extract_var("age")
 age_result <- run_gof("AGE", d$ops_counts, d$nsduh_props, d$categories)
-
-# ==================================================================
-# 3. RACE/ETHNICITY
-# ==================================================================
-d <- extract_var("race")
-race_result <- run_gof("RACE/ETHNICITY", d$ops_counts, d$nsduh_props, d$categories)
 
 # ==================================================================
 # Summary for manuscript
@@ -94,8 +89,7 @@ cat("============================================================\n\n")
 
 for (res in list(
   list(name = "Sex", r = sex_result),
-  list(name = "Age", r = age_result),
-  list(name = "Race/ethnicity", r = race_result)
+  list(name = "Age", r = age_result)
 )) {
   t <- res$r$test
   cat(sprintf("%s: chi-square(df=%d) = %.1f, P < .001\n",
