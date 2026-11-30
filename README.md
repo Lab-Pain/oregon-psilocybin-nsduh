@@ -1,4 +1,4 @@
-# Oregon Psilocybin Services vs National Psilocybin Use (NSDUH 2024)
+# Oregon Psilocybin Services in 2025 vs National Psilocybin Use (NSDUH 2024)
 
 Descriptive comparison of demographic characteristics between adults aged 21 or older reporting past-year psilocybin use in a nationally representative survey and clients accessing Oregon's legal psilocybin program.
 
@@ -30,8 +30,6 @@ Scripts in `R/` are numbered and should be run sequentially:
 - Age uses five bands shared by both sources: 21-29, 30-34, 35-49, 50-64, and 65+ (NSDUH `AGE3` codes 5 to 7, 8, 9, 10, and 11; OPS age columns `Age21_24` through `Age85Older`, summed within each band)
 - OPS data are aggregate counts; individual records are not available and clients are not deduplicated across quarters
 - OPS cells coded `-99` are hidden. The Oregon Health Authority hides counts under 12 and hides further cells so that hidden values cannot be back-calculated. The scripts treat hidden cells as missing, so every OPS count that includes a hidden quarter is a lower bound
-- Approximately 35% of OPS encounters have no demographic record due to client opt-out or service center reporting noncompliance; item non-response adds to this (see `08_sensitivity.R`)
-- OPS percentages use respondent denominators, not total encounters
 - Income brackets differ between sources and are presented separately
 - OPS race and ethnicity comes from the Oregon REALD "check all that apply" item, which counts each identity selected alone or in combination. The categories are not mutually exclusive, so they are shown beside the mutually exclusive NSDUH categories and are not matched to them. Percentages use the number of respondents to the sex item (Female + Male = 3,447) as the denominator. The `PrimaryIdentity*` columns are not used: they hold a follow-up question for clients who checked more than one category
 - Chi-square goodness-of-fit tests are run for sex and age only; there is no test for race and ethnicity
