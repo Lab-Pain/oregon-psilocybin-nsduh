@@ -1,10 +1,10 @@
-# Oregon Psilocybin Services in 2025 vs National Psilocybin Use (NSDUH 2024)
+# Oregon Psilocybin Services in 2025 vs National Psilocybin Use (NSDUH 2025)
 
 Descriptive comparison of demographic characteristics between adults aged 21 or older reporting past-year psilocybin use in a nationally representative survey and clients accessing Oregon's legal psilocybin program.
 
 ## Data Sources
 
-- **NSDUH 2024**: National Survey on Drug Use and Health, 2024 Public Use File. The analysis uses adults aged 21 or older, the minimum age for OPS clients (n = 42,275; 1,598 reporting past-year psilocybin use). First NSDUH cycle with psilocybin-specific items. Available from [SAMHSA](https://www.samhsa.gov/data/data-we-collect/nsduh-national-survey-drug-use-and-health/datafiles/2024).
+- **NSDUH 2025**: National Survey on Drug Use and Health, 2025 Public Use File (released November 2026). The analysis uses adults aged 21 or older, the minimum age for OPS clients (n = 36,958; 1,112 reporting past-year psilocybin use). Psilocybin-specific items were first asked in 2024. Available from [SAMHSA](https://www.samhsa.gov/data/data-we-collect/nsduh-national-survey-drug-use-and-health/datafiles) (data set "NSDUH 2025").
 
 - **Oregon Psilocybin Services (OPS) 2025**: Aggregate quarterly demographic, visit reason, and safety data reported by licensed service centers under Senate Bill 303 (ORS 475A.372). January through December 2025; 5,935 client-quarter encounters. Available from the [OHA Data Dashboard](https://www.oregon.gov/oha/ph/preventionwellness/pages/psilocybin-data-dashboard.aspx).
 
@@ -15,6 +15,7 @@ Scripts in `R/` are numbered and should be run sequentially:
 | Script | Description |
 |--------|-------------|
 | `00_packages.R` | Load dependencies (survey, tidyverse, srvyr, here, scales) |
+| `00_nsduh_prepare.R` | Build the analysis file from the NSDUH 2025 public-use file (adults aged 18 or older; derived variables). Run once, before `01` |
 | `01_nsduh_setup.R` | Load NSDUH data, define survey design, restrict to adults aged 21 or older, compute weighted percentages and unweighted counts for adults reporting past-year psilocybin use |
 | `02_ops_clean.R` | Read and stack four OPS quarterly CSVs, flag and replace hidden values, compute respondent-denominator percentages, summarize race and ethnicity from the "check all that apply" item, extract service and safety data (Table 2) |
 | `03_harmonize.R` | Align age, sex, and income categories across sources |
