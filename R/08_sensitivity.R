@@ -3,8 +3,8 @@
 # Run after scripts 01 to 03. Writes output/tables/r1_*.csv. The r1_ prefix dates from
 # the first revision of the manuscript and is kept so that the file names stay the same.
 #
-#   1. NSDUH 2025 weighted and unweighted estimates side by side, for adults 21+ (the
-#      main analysis) and for adults 18+.
+#   1. NSDUH weighted and unweighted estimates side by side, for adults 21+ (the main
+#      analysis) and for adults 18+ (the analysis as first submitted).
 #   2. NSDUH estimates standardized to the OPS age distribution: 4 bands with 50+
 #      combined, and 5 bands.
 #   3. OPS residence: the Oregon share is a lower bound, because most counties
@@ -29,11 +29,11 @@ nsduh_main <- local({
 })
 
 # =====================================================================
-# PART 1. NSDUH 2025: weighted against unweighted, 21+ against 18+
+# PART 1. NSDUH 2024: weighted against unweighted, 21+ against 18+
 # =====================================================================
 # The analysis-ready file is read again. The 18+ estimates and the reweighted designs
 # need all adults, and the objects saved by script 01 hold adults 21+ only.
-load(here::here("NSDUH", "nsduh_analysis_ready_2025.RData"))
+load(here::here("NSDUH", "nsduh_analysis_ready.RData"))
 
 d <- nsduh_adults %>%
   mutate(
@@ -56,9 +56,9 @@ make_design <- function(data, w = "ANALWT2_C") {
 }
 des <- make_design(d)
 
-# --- Guard: the 2025 file gives the published sample (21+) ---
-chk_male <- as.numeric(coef(svymean(~sex, subset(des, psil21)))["sexMale"]) * 100
-stopifnot(sum(d$psil21) == 1112, round(chk_male, 1) == 58.2)
+# --- Guard: reproduce the numbers of the first submission (18+) ---
+chk_male <- as.numeric(coef(svymean(~sex, subset(des, psil)))["sexMale"]) * 100
+stopifnot(sum(d$psil) == 1822, round(chk_male, 1) == 64.0)
 
 n21 <- sum(d$psil21)
 N21 <- sum(weights(subset(des, psil21)))
@@ -278,7 +278,7 @@ tests <- bind_rows(
 # PART 5. Print and save
 # =====================================================================
 options(width = 220, pillar.sigfig = 4)
-cat("\n=== NSDUH: past-year psilocybin use, 21+ (main analysis) and 18+ ===\n")
+cat("\n=== NSDUH: past-year psilocybin use, 21+ (main analysis) and 18+ (first submission) ===\n")
 print(as.data.frame(nsduh_table), row.names = FALSE)
 cat(sprintf("\nStandardization weight ratios, 4 bands: %s\n",
             paste(names(s4$ratio), round(s4$ratio, 2), collapse = "; ")))

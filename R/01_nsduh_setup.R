@@ -3,8 +3,8 @@
 # Restricted to adults aged 21 or older, the minimum age for OPS clients
 source(here::here("R", "00_packages.R"))
 
-# --- Load preprocessed NSDUH 2025 data (built by 00_nsduh_prepare.R) ---
-nsduh_path <- here::here("NSDUH", "nsduh_analysis_ready_2025.RData")
+# --- Load preprocessed NSDUH data ---
+nsduh_path <- here::here("NSDUH", "nsduh_analysis_ready.RData")
 load(nsduh_path)
 
 # --- Survey design ---
