@@ -1,12 +1,15 @@
 # 01_nsduh_setup.R — Load NSDUH data and compute weighted demographics
 # for past-year psilocybin users
+# Restricted to adults aged 21 or older, the minimum age for OPS clients
 source(here::here("R", "00_packages.R"))
 
-# --- Load preprocessed NSDUH data ---
-nsduh_path <- here::here("NSDUH", "nsduh_analysis_ready.RData")
+# --- Load preprocessed NSDUH 2025 data (built by 00_nsduh_prepare.R) ---
+nsduh_path <- here::here("NSDUH", "nsduh_analysis_ready_2025.RData")
 load(nsduh_path)
 
 # --- Survey design ---
+# Built on all adults (18+) and then subset, so that variance estimation
+# keeps the full design
 nsduh_svy <- svydesign(
   ids     = ~VEREP,
   strata  = ~VESTR_C,
@@ -14,6 +17,19 @@ nsduh_svy <- svydesign(
   data    = nsduh_adults,
   nest    = TRUE
 )
+
+# --- Restrict to adults aged 21 or older ---
+# AGE3: 4 = 18-20, 5 = 21-23, 6 = 24-25, 7 = 26-29, 8 = 30-34, 9 = 35-49,
+# 10 = 50-64, 11 = 65+
+nsduh_svy <- subset(nsduh_svy, AGE3 >= 5)
+
+# --- Age: five bands shared with OPS ---
+nsduh_svy$variables <- nsduh_svy$variables %>%
+  mutate(age_band = cut(AGE3, breaks = c(4.5, 7.5, 8.5, 9.5, 10.5, 11.5),
+                        labels = c("21-29", "30-34", "35-49", "50-64", "65+")))
+
+cat("NSDUH adults aged 21 or older (unweighted n):",
+    nrow(nsduh_svy$variables), "\n")
 
 # --- Subset to past-year psilocybin users ---
 psil_svy <- subset(nsduh_svy, psilocybin_yr == "Yes")
@@ -49,26 +65,27 @@ compute_weighted_N <- function(svy_obj, varname) {
   )
 }
 
-# --- Helper: unweighted counts ---
+# --- Helper: unweighted counts and % ---
 compute_counts <- function(df, varname) {
   tbl <- table(df[[varname]], useNA = "no")
   data.frame(
     variable = varname,
     category = names(tbl),
     n = as.integer(tbl),
+    unweighted_pct = as.integer(tbl) / sum(tbl) * 100,
     stringsAsFactors = FALSE
   )
 }
 
-# --- Total weighted N (estimated US past-year psilocybin users) ---
+# --- Total weighted N (estimated US past-year psilocybin users, 21+) ---
 total_weighted_N <- sum(weights(psil_svy))
-cat("Estimated US past-year psilocybin users (weighted N):",
+cat("Estimated US past-year psilocybin users aged 21 or older (weighted N):",
     format(round(total_weighted_N), big.mark = ","), "\n")
 
-# --- Harmonized age (5 groups, already coded as age_cat) ---
-nsduh_age_pct <- compute_weighted_pct(psil_svy, "age_cat")
-nsduh_age_N   <- compute_weighted_N(psil_svy, "age_cat")
-nsduh_age_n   <- compute_counts(psil_svy$variables, "age_cat")
+# --- Age (5 shared bands, coded above as age_band) ---
+nsduh_age_pct <- compute_weighted_pct(psil_svy, "age_band")
+nsduh_age_N   <- compute_weighted_N(psil_svy, "age_band")
+nsduh_age_n   <- compute_counts(psil_svy$variables, "age_band")
 
 # --- Sex (already binary) ---
 nsduh_sex_pct <- compute_weighted_pct(psil_svy, "sex")

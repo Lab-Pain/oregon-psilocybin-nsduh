@@ -29,6 +29,13 @@ ops_all <- bind_rows(
   ops_raw$Q4 %>% select(all_of(common_cols)) %>% mutate(quarter = "Q4")
 )
 
+# --- Hidden cells (-99) ---
+# OHA hides counts under 12 and may hide further cells so that hidden values
+# cannot be back-calculated. A hidden cell has no known upper limit, so every
+# annual count that includes a hidden quarter is a lower bound.
+ops_hidden <- ops_all %>%
+  mutate(across(where(is.numeric), ~!is.na(.) & . == -99))
+
 # --- Replace -99 with NA ---
 ops_all <- ops_all %>%
   mutate(across(where(is.numeric), ~if_else(. == -99, NA_real_, .)))
@@ -85,9 +92,25 @@ income_cols <- c("Income0_11000", "Income11001_44725", "Income44726_95375",
                  "NoAnswerForIncome")
 ops_income <- sum_cols(intersect(income_cols, common_cols))
 
-# --- PRIMARY RACIAL IDENTITY (select one) ---
-pi_cols <- common_cols[grepl("^PrimaryIdentity", common_cols)]
-ops_race_pi <- sum_cols(pi_cols)
+# --- RACE AND ETHNICITY (check all that apply) ---
+# One client can check several boxes, so these categories are not mutually
+# exclusive. The PrimaryIdentity* columns are not used: they hold a follow-up
+# question for clients who checked more than one category (PrimaryIdentityNA =
+# "I only checked one category").
+race_groups <- list(
+  "Hispanic or Latino" = c("CentralAmerican", "Mexican", "SouthAmerican", "OtherHispanic"),
+  "Native Hawaiian or Pacific Islander" = c("ChamoruChamorro", "Marshallese",
+    "CommunitiesOfTheMicronesianRegion", "NativeHawaiian", "Samoan", "OtherPacificIslander"),
+  "White" = c("EasternEuropean", "Slavic", "WesternEuropean", "OtherWhite"),
+  "American Indian or Alaska Native" = c("AmericanIndian", "AlaskaNative",
+    "CanadianInnuitMetisFirstNation", "IndigenousMexicanCentralAmericanSouthAmerican"),
+  "Black or African American" = c("AfricanAmerican", "AfroCaribbean", "Ethiopian", "Somali",
+    "OtherAfrican", "OtherBlack"),
+  "Middle Eastern or North African" = c("MiddleEastern", "NorthAfrican"),
+  "Asian" = c("AsianIndian", "Cambodian", "Chinese", "Myanmar", "FilipinoA", "Hmong",
+    "Japanese", "Korean", "Laotian", "SouthAsian", "Vietnamese", "OtherAsian")
+)
+stopifnot(all(unlist(race_groups) %in% common_cols))
 
 # --- GEOGRAPHY (select one) ---
 geo_cols <- c(common_cols[common_cols %in% c(
@@ -155,11 +178,45 @@ add_pct <- function(df, nonresponse_patterns) {
 ops_age     <- add_pct(ops_age,     "NoAge|Answer")
 ops_sex     <- add_pct(ops_sex,     "NoAnswer|DontKnow|DontUnderstand|NotListed")
 ops_income  <- add_pct(ops_income,  "NoAnswer")
-ops_race_pi <- add_pct(ops_race_pi, "DontKnow|DontWant|^PrimaryIdentityNA$")
 ops_geo     <- add_pct(ops_geo,     "NoAnswer")
 ops_visit   <- add_pct(ops_visit,   "DontKnow|NoAnswer")
 ops_orientation <- add_pct(ops_orientation, "NoAnswer|DontKnow|DontUnderstand")
 ops_gender  <- add_pct(ops_gender,  "NoAnswer|DontKnow|DontUnderstand")
+
+# Race and ethnicity: the number of respondents cannot be read from the file,
+# because one client can check several boxes. Denominator: respondents to the
+# sex item (Female + Male), as for visit reasons (see 05_figure.R).
+race_denom <- ops_sex %>%
+  filter(column %in% c("Female", "Male")) %>%
+  summarise(n = sum(n)) %>% pull(n)
+
+shown_n  <- function(cols) sum(as.matrix(ops_all[, cols]), na.rm = TRUE)
+hidden_n <- function(cols) sum(as.matrix(ops_hidden[, cols]))
+
+# Seven broad groups
+ops_race <- imap_dfr(race_groups, function(cols, g) {
+  shown   <- shown_n(cols)
+  largest <- max(map_dbl(cols, shown_n))
+  tibble(group = g, subcategories = length(cols),
+         selections_shown = shown,          # one client can add more than one selection
+         largest_subcategory_n = largest,   # at least this many clients selected the group
+         hidden_cells = hidden_n(cols),     # subcategory-quarter cells with no count shown
+         largest_subcategory_pct = largest / race_denom * 100,
+         selections_shown_pct = shown / race_denom * 100)
+})
+
+# Subcategories with at least one shown count (lower bound if a quarter is hidden)
+ops_race_sub <- map_dfr(unlist(race_groups), function(col)
+  tibble(column = col, n_shown = shown_n(col), quarters_hidden = hidden_n(col),
+         pct = shown_n(col) / race_denom * 100)) %>%
+  filter(n_shown > 0)
+
+cat(sprintf("\n--- OPS Race and ethnicity, check all that apply (denominator %s) ---\n",
+            format(race_denom, big.mark = ",")))
+print(as.data.frame(ops_race))
+print(as.data.frame(ops_race_sub))
+cat("Did not want to answer:",
+    sum(ops_all$RacialIdentitiesDontWantToAnswer, na.rm = TRUE), "\n")
 
 # Disability: compute % Yes among Yes+No respondents per domain
 ops_disability_summary <- tibble(
@@ -175,7 +232,21 @@ ops_disability_summary <- tibble(
 ) %>%
   mutate(
     respondents = yes + no,
-    pct = if_else(respondents > 0, yes / respondents * 100, NA_real_)
+    pct = if_else(respondents > 0, yes / respondents * 100, NA_real_),
+    # Labels follow the wording of the 2025 intake form
+    label = case_when(
+      domain == "DifficultyWithMoods"          ~ "Serious difficulty with mood, intense feelings, controlling behavior, or delusions or hallucinations",
+      domain == "DifficultyConcentrating"      ~ "Serious difficulty concentrating, remembering, or making decisions",
+      domain == "DifficultyErrandsAlone"       ~ "Difficulty doing errands alone",
+      domain == "DifficultyWalking"            ~ "Serious difficulty walking or climbing stairs",
+      domain == "DifficultyLearning"           ~ "Serious difficulty learning",
+      domain == "DifficultyCommunicating"      ~ "Serious difficulty communicating",
+      domain == "DifficultyDressingOrBathing"  ~ "Difficulty dressing or bathing",
+      domain == "Deaf"                         ~ "Deaf or serious difficulty hearing",
+      domain == "Blind"                        ~ "Blind or serious difficulty seeing"
+    ),
+    # Quarters in which the "Yes" count is hidden; 4 means no count was published
+    yes_hidden = map_dbl(domain, ~hidden_n(paste0(.x, "Yes")))
   )
 
 cat("\n--- OPS Disability ---\n")
@@ -201,6 +272,8 @@ print(ops_visit %>% filter(!is.na(pct)) %>% arrange(desc(pct)) %>% head(15))
 
 # ===========================================================
 # Service denials by reason
+# Reported as counts only (no percentages).
+# Note: the reasons do not sum to the reported total.
 # ===========================================================
 denial_cols <- c(
   "DeniedDueToClientRequestedInconsistentBusinessModel",
@@ -219,12 +292,13 @@ denial_summary <- ops_all %>%
       grepl("Intoxicated", reason)   ~ "Client intoxicated",
       grepl("Concerning", reason)    ~ "Concerning behaviors",
       grepl("Other", reason)         ~ "Other reasons"
-    ),
-    pct_of_denials = n / sum(n) * 100
+    )
   )
 
 # ===========================================================
 # Table 2: Service and safety summary (CSV export)
+# Post-session reactions are a separate category: they are not
+# part of the four reaction types counted during sessions
 # ===========================================================
 total_encounters <- service_summary$total_clients
 total_sessions   <- service_summary$total_sessions
@@ -238,34 +312,24 @@ table2 <- tribble(
   "Service volume", "Total sessions",                       total_sessions, NA, NA,
   "Service volume", "Mean psilocybin dose (mg)",            24.5, NA, NA,
   "Service volume", "Mean encounters per client",            round(avg_uses_weighted, 2), NA, NA,
-  "Adverse events", "Adverse behavioral reactions",         service_summary$adverse_behavioral, total_encounters, service_summary$adverse_behavioral / total_encounters * 100,
-  "Adverse events", "Severe adverse behavioral reactions",  service_summary$severe_behavioral, total_encounters, service_summary$severe_behavioral / total_encounters * 100,
-  "Adverse events", "Adverse medical reactions",            service_summary$adverse_medical, total_encounters, service_summary$adverse_medical / total_encounters * 100,
-  "Adverse events", "Severe adverse medical reactions",     service_summary$severe_medical, total_encounters, service_summary$severe_medical / total_encounters * 100,
-  "Adverse events", "Post-session reactions",               service_summary$post_session, total_encounters, service_summary$post_session / total_encounters * 100,
-  "Adverse events", "Total adverse events",                 service_summary$total_adverse, total_encounters, service_summary$total_adverse / total_encounters * 100,
-  "Service denials","Inconsistent with business model",     denial_summary$n[denial_summary$label == "Inconsistent with business model"], total_denials, denial_summary$pct_of_denials[denial_summary$label == "Inconsistent with business model"],
-  "Service denials","Client ineligible",                    denial_summary$n[denial_summary$label == "Client ineligible"], total_denials, denial_summary$pct_of_denials[denial_summary$label == "Client ineligible"],
-  "Service denials","Client intoxicated",                   denial_summary$n[denial_summary$label == "Client intoxicated"], total_denials, denial_summary$pct_of_denials[denial_summary$label == "Client intoxicated"],
-  "Service denials","Concerning behaviors",                 denial_summary$n[denial_summary$label == "Concerning behaviors"], total_denials, denial_summary$pct_of_denials[denial_summary$label == "Concerning behaviors"],
-  "Service denials","Other reasons",                        denial_summary$n[denial_summary$label == "Other reasons"], total_denials, denial_summary$pct_of_denials[denial_summary$label == "Other reasons"],
-  "Service denials","Total denials",                        total_denials, total_encounters, total_denials / total_encounters * 100,
+  "Reactions during sessions", "Adverse behavioral reactions",         service_summary$adverse_behavioral, total_encounters, service_summary$adverse_behavioral / total_encounters * 100,
+  "Reactions during sessions", "Severe adverse behavioral reactions",  service_summary$severe_behavioral, total_encounters, service_summary$severe_behavioral / total_encounters * 100,
+  "Reactions during sessions", "Adverse medical reactions",            service_summary$adverse_medical, total_encounters, service_summary$adverse_medical / total_encounters * 100,
+  "Reactions during sessions", "Severe adverse medical reactions",     service_summary$severe_medical, total_encounters, service_summary$severe_medical / total_encounters * 100,
+  "Reactions during sessions", "Reactions during sessions, total",     service_summary$total_adverse, total_encounters, service_summary$total_adverse / total_encounters * 100,
+  "Post-session reactions", "Post-session reactions",       service_summary$post_session, total_encounters, service_summary$post_session / total_encounters * 100,
+  "Service denials","Inconsistent with business model",     denial_summary$n[denial_summary$label == "Inconsistent with business model"], NA, NA,
+  "Service denials","Client ineligible",                    denial_summary$n[denial_summary$label == "Client ineligible"], NA, NA,
+  "Service denials","Client intoxicated",                   denial_summary$n[denial_summary$label == "Client intoxicated"], NA, NA,
+  "Service denials","Concerning behaviors",                 denial_summary$n[denial_summary$label == "Concerning behaviors"], NA, NA,
+  "Service denials","Other reasons",                        denial_summary$n[denial_summary$label == "Other reasons"], NA, NA,
+  "Service denials","Total denials",                        total_denials, NA, NA,
 ) %>%
   bind_rows(
     ops_disability_summary %>%
       mutate(
         category = "Disability",
-        characteristic = case_when(
-          domain == "DifficultyWithMoods"          ~ "Difficulty with moods",
-          domain == "DifficultyConcentrating"      ~ "Difficulty concentrating",
-          domain == "DifficultyErrandsAlone"       ~ "Difficulty doing errands alone",
-          domain == "DifficultyWalking"            ~ "Difficulty walking",
-          domain == "DifficultyLearning"           ~ "Difficulty learning",
-          domain == "DifficultyCommunicating"      ~ "Difficulty communicating",
-          domain == "DifficultyDressingOrBathing"  ~ "Difficulty dressing or bathing",
-          domain == "Deaf"                         ~ "Deaf or hard of hearing",
-          domain == "Blind"                        ~ "Blind or difficulty seeing"
-        ),
+        characteristic = label,
         n = yes,
         denominator = respondents
       ) %>%
@@ -273,15 +337,15 @@ table2 <- tribble(
   )
 
 cat("\n--- Table 2: Service and Safety ---\n")
-print(table2, n = 20)
+print(table2, n = 30)
 
 write_csv(table2, here::here("output", "tables", "table2_service_safety.csv"))
 cat("\nSaved to output/tables/table2_service_safety.csv\n")
 
 # --- Save ---
-save(ops_age, ops_sex, ops_income, ops_race_pi, ops_geo,
+save(ops_age, ops_sex, ops_income, ops_race, ops_race_sub, ops_geo,
      ops_visit, ops_orientation, ops_gender, ops_language,
      ops_disability, ops_disability_summary, avg_uses_weighted,
-     service_summary, denial_summary, ops_all,
+     service_summary, denial_summary, ops_all, ops_hidden,
      file = here::here("output", "ops_processed.RData"))
 cat("\nSaved to output/ops_processed.RData\n")
